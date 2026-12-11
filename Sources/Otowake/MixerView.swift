@@ -128,9 +128,7 @@ struct MixerView: View {
 
     private var footer: some View {
         HStack {
-            Toggle("ログイン時に開く", isOn: LoginItem.binding)
-                .toggleStyle(.checkbox)
-                .controlSize(.small)
+            LoginItemToggle()
             Spacer()
             if !mixer.settings.isEmpty {
                 Button("すべて全体と同じに戻す", action: mixer.resetAll)
@@ -218,18 +216,23 @@ struct PercentText: View {
 }
 
 /// 「ログイン時に開く」
-enum LoginItem {
-    static var binding: Binding<Bool> {
-        Binding(
-            get: { SMAppService.mainApp.status == .enabled },
-            set: { enabled in
-                do {
-                    if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-                    Log.write("ログイン時に開く：\(enabled ? "オン" : "オフ")")
-                } catch {
-                    Log.write("「ログイン時に開く」を切り替えられませんでした：\(error.localizedDescription)")
-                }
-            }
-        )
+struct LoginItemToggle: View {
+    @State private var enabled = SMAppService.mainApp.status == .enabled
+
+    var body: some View {
+        Toggle("ログイン時に開く", isOn: Binding(get: { enabled }, set: change))
+            .toggleStyle(.checkbox)
+            .controlSize(.small)
+            .onAppear { enabled = SMAppService.mainApp.status == .enabled }
+    }
+
+    private func change(_ on: Bool) {
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            Log.write("ログイン時に開く：\(on ? "オン" : "オフ")")
+        } catch {
+            Log.write("「ログイン時に開く」を切り替えられませんでした：\(error.localizedDescription)")
+        }
+        enabled = SMAppService.mainApp.status == .enabled
     }
 }
