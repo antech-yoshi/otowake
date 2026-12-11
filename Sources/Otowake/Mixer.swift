@@ -280,9 +280,11 @@ final class Mixer: ObservableObject {
         }
 
         for (key, tap) in taps where wanted[key] == nil {
+            // あとで「その間に音が来ていたか」を確かめられるよう、受け取った音の最大も残す
+            let peak = tap.takeInputPeak()
             tap.stop()
             taps[key] = nil
-            Log.write("\(key)：元に戻しました")
+            Log.write("\(key)：元に戻しました（前回からの最大 \(String(format: "%.4f", peak))）")
         }
         guard !wanted.isEmpty else { return }
 
