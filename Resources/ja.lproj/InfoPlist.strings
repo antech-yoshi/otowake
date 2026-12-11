@@ -1,0 +1,3 @@
+"CFBundleDisplayName" = "おとわけ";
+"CFBundleName" = "おとわけ";
+"NSAudioCaptureUsageDescription" = "アプリごとの音量を変えるために、そのアプリの音を受け取って音量を変えてから流し直します。録音や保存はしません。";
