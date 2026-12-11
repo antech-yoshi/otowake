@@ -105,9 +105,7 @@ final class Mixer: ObservableObject {
     }
 
     func toggleMute(_ key: String) {
-        var setting = settings[key] ?? AppVolumeSetting(relative: 1)
-        setting.muted.toggle()
-        update(key, setting)
+        update(key, (settings[key] ?? AppVolumeSetting(relative: 1)).toggledMute())
     }
 
     /// 「全体と同じ」に戻す
@@ -272,12 +270,12 @@ final class Mixer: ObservableObject {
             return
         }
 
-        var wanted: [String: (processes: [AudioObjectID], mode: AppTap.Mode)] = [:]
+        var wanted: [String: (processes: [AudioObjectID], gain: Float)] = [:]
         for (key, row) in allRows where !row.processes.isEmpty {
             switch VolumeMath.action(master: masterLevel, setting: settings[key], curve: curve) {
             case .none: continue
-            case .mute: wanted[key] = (row.processes.sorted(), .mute)
-            case let .gain(gain): wanted[key] = (row.processes.sorted(), .gain(gain))
+            case .mute: wanted[key] = (row.processes.sorted(), 0)
+            case let .gain(gain): wanted[key] = (row.processes.sorted(), gain)
             }
         }
 
@@ -292,16 +290,20 @@ final class Mixer: ObservableObject {
 
         var failures: [String] = []
         for (key, want) in wanted {
-            if let tap = taps[key], tap.processes == want.processes, tap.deviceUID == device.uid, tap.canApply(want.mode) {
-                if case let .gain(gain) = want.mode, tap.mode != want.mode { tap.setGain(gain) }
+            if let tap = taps[key], tap.processes == want.processes, tap.deviceUID == device.uid {
+                if tap.gain != want.gain {
+                    let wasSilent = tap.gain == 0
+                    tap.setGain(want.gain)
+                    if wasSilent != (want.gain == 0) { Log.write("\(key)：\(Self.describe(gain: want.gain))") }
+                }
                 continue
             }
             // 新しいものを作ってから古いものを外す（外した瞬間に元の音が漏れないように）
             do {
-                let tap = try AppTap(processes: want.processes, device: device, mode: want.mode, label: key)
+                let tap = try AppTap(processes: want.processes, device: device, gain: want.gain, label: key)
                 taps[key]?.stop()
                 taps[key] = tap
-                Log.write("\(key)：\(Self.describe(want.mode))（プロセス \(want.processes.count) 個、\(tap.formatDescription)）")
+                Log.write("\(key)：\(Self.describe(gain: want.gain))（プロセス \(want.processes.count) 個、\(tap.formatDescription)）")
             } catch {
                 failures.append("\(allRows[key]?.name ?? key)：\(error)")
                 Log.write("\(key)：うまくいきませんでした \(error)")
@@ -343,7 +345,7 @@ final class Mixer: ObservableObject {
         Log.write("出力先：\(device?.name ?? "なし")、全体：\(master.map { String(format: "%.0f%%%@", $0.level * 100, $0.muted ? "（消音）" : "") } ?? "音量なし")、目盛り：\(curve.isFromDevice ? "機器" : "目安")、許可：\(permission)")
         for row in apps + others {
             let tap = taps[row.id]
-            let tapText = tap.map { "\(Self.describe($0.mode)) 入力のピーク \(String(format: "%.4f", $0.inputPeak))" } ?? "-"
+            let tapText = tap.map { "\(Self.describe(gain: $0.gain)) 前回からの最大 \(String(format: "%.4f", $0.takeInputPeak()))" } ?? "-"
             Log.write("  \(row.isPlaying ? "♪" : " ") \(row.name)（\(row.id)）つまみ \(Int((level(of: row) * 100).rounded()))%、プロセス \(row.processes.count) 個、タップ：\(tapText)")
         }
     }
@@ -352,11 +354,8 @@ final class Mixer: ObservableObject {
         setting.muted ? "消音（戻すと \(Int((setting.relative * 100).rounded()))%）" : "全体の \(Int((setting.relative * 100).rounded()))%"
     }
 
-    static func describe(_ mode: AppTap.Mode) -> String {
-        switch mode {
-        case .mute: return "消しています"
-        case let .gain(gain): return String(format: "小さくしています（×%.3f、%.1f dB）", gain, 20 * log10(Double(max(gain, 0.000001))))
-        }
+    static func describe(gain: Float) -> String {
+        gain <= 0 ? "消しています" : String(format: "小さくしています（×%.3f、%.1f dB）", gain, 20 * log10(Double(gain)))
     }
 
     private static func displayName(of process: AudioProcess) -> String {

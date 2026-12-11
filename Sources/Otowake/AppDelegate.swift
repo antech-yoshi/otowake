@@ -61,9 +61,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     Log.write("volume がありません：\(url.absoluteString)")
                 }
             case let ("mute", app?):
-                if !(mixer.settings[app]?.muted ?? false) { mixer.toggleMute(app) }
+                if !(mixer.settings[app]?.isSilent ?? false) { mixer.toggleMute(app) }
             case let ("unmute", app?):
-                if mixer.settings[app]?.muted ?? false { mixer.toggleMute(app) }
+                if mixer.settings[app]?.isSilent ?? false { mixer.toggleMute(app) }
             case let ("reset", app?):
                 mixer.reset(app)
             case ("open", _):

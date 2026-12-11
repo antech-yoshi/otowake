@@ -50,6 +50,18 @@ final class VolumeMathTests: XCTestCase {
         XCTAssertTrue(AppVolumeSetting(relative: 1, muted: false).isDefault)
     }
 
+    func testMuteButton() {
+        // 鳴っているときに押すと消音、もう一度押すと元の割合に戻る
+        let half = AppVolumeSetting(relative: 0.5)
+        XCTAssertEqual(half.toggledMute(), AppVolumeSetting(relative: 0.5, muted: true))
+        XCTAssertEqual(half.toggledMute().toggledMute(), half)
+        // つまみをいちばん左にしてあれば、押すと「全体と同じ」に戻る
+        let zero = AppVolumeSetting(relative: 0)
+        XCTAssertTrue(zero.isSilent)
+        XCTAssertTrue(zero.toggledMute().isDefault)
+        XCTAssertTrue(AppVolumeSetting(relative: 0, muted: true).toggledMute().isDefault)
+    }
+
     /// 鳴らす大きさは「全体の音量をつまみの位置まで下げたとき」と同じ
     func testGainMatchesLoweringMasterToThatLevel() {
         // 全体 80%（-12.7 dB）で、アプリを 40%（-38.1 dB）にする → 25.4 dB 下げる

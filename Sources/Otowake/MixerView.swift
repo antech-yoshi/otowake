@@ -148,7 +148,7 @@ struct AppRowView: View {
     var body: some View {
         let setting = mixer.settings[row.id]
         let isCustom = setting != nil
-        let muted = setting?.muted ?? false
+        let muted = setting?.isSilent ?? false
 
         HStack(spacing: 10) {
             Image(nsImage: row.icon)
@@ -199,7 +199,7 @@ struct AppRowView: View {
 
     private func caption(_ setting: AppVolumeSetting?) -> String {
         guard let setting else { return "全体と同じ" }
-        if setting.muted { return "消音中" }
+        if setting.isSilent { return "消音中" }
         return "全体の \(Int((setting.relative * 100).rounded()))%"
     }
 }

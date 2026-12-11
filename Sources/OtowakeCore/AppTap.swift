@@ -4,24 +4,18 @@ import Foundation
 
 /// 1つのアプリの音を横取りして、消す・小さくして流し直す。
 ///
-/// - 消す：プロセスタップ（音の取り出し口）を「元の音は鳴らさない」設定で作るだけ
-/// - 小さくする：同じタップの音を、出力先との「まとめ機器（アグリゲートデバイス）」で受け取り、
-///   音量を掛けてから出力先へ流す
+/// プロセスタップ（音の取り出し口）を「元の音は鳴らさない」設定で作り、その音を出力先との
+/// 「まとめ機器（アグリゲートデバイス）」で受け取って、倍率を掛けてから出力先へ流す。
+/// 消すときは倍率 0 で流す。タップを作っただけで誰も読み出さないと、元の音が止まらないことがあるので、
+/// 消すときも必ず読み出す。
 ///
 /// このオブジェクトを手放す（または stop を呼ぶ）と、アプリの音は元どおり鳴る。
 /// アプリが落ちたときも、タップとまとめ機器は macOS が片付ける
 public final class AppTap {
-    public enum Mode: Equatable, Sendable {
-        case mute
-        /// 0〜1 の倍率で流し直す
-        case gain(Float)
-
-        var isMute: Bool { self == .mute }
-    }
-
     public let processes: [AudioObjectID]
     public let deviceUID: String
-    public private(set) var mode: Mode
+    /// 0〜1 の倍率。0 なら消す
+    public private(set) var gain: Float
     /// 取り出した音の形式（記録用）
     public private(set) var formatDescription = ""
 
@@ -30,10 +24,10 @@ public final class AppTap {
     private var ioProcID: AudioDeviceIOProcID?
     private var renderer: Renderer?
 
-    public init(processes: [AudioObjectID], device: OutputDevice, mode: Mode, label: String) throws {
+    public init(processes: [AudioObjectID], device: OutputDevice, gain: Float, label: String) throws {
         self.processes = processes
         deviceUID = device.uid
-        self.mode = mode
+        self.gain = min(max(gain, 0), 1)
         do {
             try start(device: device, label: label)
         } catch {
@@ -46,19 +40,19 @@ public final class AppTap {
         stop()
     }
 
-    /// 消す／小さくするの切り替えは作り直しが要る。倍率の変更だけならここで済む
-    public func canApply(_ mode: Mode) -> Bool {
-        self.mode.isMute == mode.isMute
-    }
-
     public func setGain(_ gain: Float) {
-        guard case .gain = mode, let renderer else { return }
-        mode = .gain(gain)
-        renderer.target.pointee = min(max(gain, 0), 1)
+        guard let renderer else { return }
+        self.gain = min(max(gain, 0), 1)
+        renderer.target.pointee = self.gain
     }
 
-    /// 取り出した音の大きさ（直近、0〜1 の振幅）。小さくしているときだけ分かる
-    public var inputPeak: Float { renderer?.peak.pointee ?? 0 }
+    /// 前回読んでから取り出した音の一番大きいところ（0〜1 の振幅）。読むと 0 に戻る
+    public func takeInputPeak() -> Float {
+        guard let renderer else { return 0 }
+        let peak = renderer.peak.pointee
+        renderer.peak.pointee = 0
+        return peak
+    }
 
     public func stop() {
         if let ioProcID, aggregateID != kAudioObjectUnknown {
@@ -95,8 +89,6 @@ public final class AppTap {
             formatDescription = "\(Int(format.mSampleRate))Hz \(format.mChannelsPerFrame)ch"
                 + ((format.mFormatFlags & kAudioFormatFlagIsNonInterleaved) != 0 ? " 分離" : " 交互")
         }
-
-        guard case let .gain(gain) = mode else { return }
 
         let aggregate: [String: Any] = [
             kAudioAggregateDeviceNameKey: "Otowake \(label)",
@@ -186,7 +178,7 @@ final class Renderer {
     let layout: Layout
     /// 目標の倍率（メインスレッドが書き、音のスレッドが読む）
     let target: UnsafeMutablePointer<Float>
-    /// 直近の大きさ（音のスレッドが書き、メインスレッドが読む）
+    /// 一番大きかったところ（音のスレッドが書き、メインスレッドが読んで 0 に戻す）
     let peak: UnsafeMutablePointer<Float>
     /// いまの倍率（音のスレッドだけが使う）。急に変えるとプツッと鳴るので、少しずつ近づける
     private var current: Float
@@ -237,7 +229,7 @@ final class Renderer {
             }
         }
         current = goal
-        peak.pointee = loudest
+        if loudest > peak.pointee { peak.pointee = loudest }
     }
 
     private struct Samples {
