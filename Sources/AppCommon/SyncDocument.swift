@@ -164,6 +164,9 @@ public enum SyncPlanner {
         case download
         /// この Mac で初めて同期するのに、両方に違う設定がある（どちらを使うか、利用者に聞く）
         case askFirstTime
+        /// iCloud にまだ設定が無く、この Mac の設定も初めのまま（書かずに、ほかの Mac の設定が届くのを待つ）。
+        /// 新しい Mac で、iCloud のファイルが届く前にアプリを起動しても、初めのままの設定でほかの Mac の設定を上書きしないため
+        case wait
     }
 
     /// - Parameters:
@@ -176,7 +179,7 @@ public enum SyncPlanner {
     public static func decide(
         local: Data, remote: Data?, base: Data?, remoteSavedAt: Date?, localChangedAt: Date?, localIsPristine: Bool
     ) -> Action {
-        guard let remote else { return .upload }
+        guard let remote else { return localIsPristine ? .wait : .upload }
         if remote == local { return .none }
         guard let base else { return localIsPristine ? .download : .askFirstTime }
         switch (local != base, remote != base) {

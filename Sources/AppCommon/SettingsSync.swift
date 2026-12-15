@@ -24,6 +24,8 @@ public final class SettingsSync: ObservableObject {
         case off
         case unavailable(String)
         case synced(Date)
+        /// iCloud にまだ設定が無く、この Mac の設定も初めのまま（書かずに待っている）
+        case waiting(Date)
         case failed(String)
     }
 
@@ -287,12 +289,15 @@ public final class SettingsSync: ObservableObject {
             local: local, remote: remote?.settings, base: base, remoteSavedAt: remote?.savedAt,
             localChangedAt: defaults.object(forKey: Key.localChangedAt) as? Date, localIsPristine: isPristine()
         )
-        if action != .none || reason == "起動" || reason == "いま同期する" {
+        if (action != .none && action != .wait) || reason == "起動" || reason == "いま同期する" {
             log("確かめました（\(reason)）：\(action.logText)")
         }
         switch action {
         case .none:
             markSynced(local)
+        case .wait:
+            // 合わせた設定（base）は変えない。ほかの Mac の設定が届けば、初めのままなので聞かずに入れる
+            state = .waiting(Date())
         case .upload:
             await upload(local)
         case .download:
@@ -503,6 +508,7 @@ public final class SettingsSync: ObservableObject {
         case .off: "同期はオフです"
         case .unavailable: "iCloud Drive が使えません"
         case let .synced(date): "同期しています（\(Self.format(date)) に確かめました）"
+        case .waiting: "iCloud にまだ設定がありません"
         case .failed: "同期できていません（詳しくはここを選ぶ）"
         }
     }
@@ -513,6 +519,9 @@ public final class SettingsSync: ObservableObject {
         case .off: "iCloud Drive での同期はオフです。"
         case let .unavailable(reason): reason
         case let .synced(date): "iCloud Drive と同じ設定です（\(Self.format(date)) に確かめました）。"
+        case let .waiting(date):
+            "iCloud Drive には、まだ\(identity.displayName)の設定がありません（\(Self.format(date)) に確かめました）。"
+                + "ほかの Mac の設定が届けば取り込み、この Mac で設定を変えれば iCloud に書き出します。"
         case let .failed(message): message
         }
     }
@@ -668,6 +677,7 @@ private extension SyncPlanner.Action {
         case .upload: "この Mac の設定を iCloud に書く"
         case .download: "iCloud の設定をこの Mac に入れる"
         case .askFirstTime: "初めての同期で、両方に違う設定がある"
+        case .wait: "iCloud にまだ設定が無い（この Mac は初めの設定のままなので、書かずに待つ）"
         }
     }
 }
