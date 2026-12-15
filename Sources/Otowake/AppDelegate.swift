@@ -1,3 +1,4 @@
+import AppCommon
 import AppKit
 import OtowakeCore
 import SwiftUI
@@ -8,9 +9,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let popover = NSPopover()
     private var signalSources: [DispatchSourceSignal] = []
+    private var sync: SettingsSync?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        Log.write("起動しました（\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "開発版")）")
+        Log.write("起動しました（\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "開発版")、版 \(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?")）")
+        AppCommon.configure(
+            AppIdentity(
+                displayName: "おとわけ", appBundleName: "Otowake.app", assetName: "Otowake.zip",
+                supportFolderName: "Otowake", settingsName: "Otowake"
+            ),
+            log: Log.write
+        )
 
         let image = NSImage(systemSymbolName: "slider.vertical.3", accessibilityDescription: "おとわけ")
         image?.isTemplate = true
@@ -25,6 +34,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         popover.behavior = .transient
 
         mixer.start()
+        startSync()
+        Updater.shared.start()
 
         // kill やログアウトで終わるときも、アプリの音を元に戻してから終わる
         for number in [SIGTERM, SIGINT] {
@@ -34,6 +45,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             source.resume()
             signalSources.append(source)
         }
+    }
+
+    /// アプリごとの音量の設定を、iCloud Drive でほかの Mac と同じにする
+    private func startSync() {
+        let mixer = self.mixer
+        let sync = SettingsSync(
+            snapshot: { try? JSONEncoder().encode(SyncedSettings(appVolumes: mixer.settings)) },
+            apply: { data in
+                let settings = try JSONDecoder().decode(SyncedSettings.self, from: data)
+                mixer.replaceSettings(settings.appVolumes)
+            },
+            isPristine: { mixer.settings.isEmpty }
+        )
+        mixer.onSettingsChanged = { [weak sync] in sync?.localDidChange() }
+        sync.start()
+        self.sync = sync
+    }
+
+    /// iCloud Drive の「Mac アプリの設定/Otowake.json」に置く設定（どの Mac でも同じにしてよいもの）
+    private struct SyncedSettings: Codable {
+        /// アプリ（バンドル ID）ごとの音量
+        var appVolumes: [String: AppVolumeSetting]
     }
 
     func applicationWillTerminate(_ notification: Notification) {

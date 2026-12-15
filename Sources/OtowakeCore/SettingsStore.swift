@@ -35,6 +35,12 @@ public final class SettingsStore {
         save()
     }
 
+    /// 設定をまるごと置き換える（ほかの Mac から届いた設定や、読み込んだ設定を入れるとき）
+    public func replaceAll(_ newSettings: [String: AppVolumeSetting]) {
+        settings = newSettings.filter { !$0.value.isDefault }
+        save()
+    }
+
     private func save() {
         if let data = try? JSONEncoder().encode(settings) {
             defaults.set(data, forKey: key)

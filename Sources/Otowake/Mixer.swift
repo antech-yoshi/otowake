@@ -118,6 +118,19 @@ final class Mixer: ObservableObject {
         settings = store.settings
         Log.write("すべての設定を消しました")
         applySettings()
+        onSettingsChanged?()
+    }
+
+    /// 設定が変わったとき（ほかの Mac と同期するため）
+    var onSettingsChanged: (() -> Void)?
+
+    /// 設定をまるごと置き換える（ほかの Mac から届いた設定や、読み込んだ設定）
+    func replaceSettings(_ newSettings: [String: AppVolumeSetting]) {
+        store.replaceAll(newSettings)
+        settings = store.settings
+        Log.write("設定を置き換えました：" + (settings.isEmpty ? "なし" : settings.map { "\($0.key)=\(Self.describe($0.value))" }.sorted().joined(separator: "、")))
+        applySettings()
+        onSettingsChanged?()
     }
 
     func openPermissionSettings() {
@@ -139,6 +152,7 @@ final class Mixer: ObservableObject {
         settings = store.settings
         Log.write("\(key)：\(store[key].map(Self.describe) ?? "全体と同じ")")
         applySettings()
+        onSettingsChanged?()
     }
 
     // MARK: - 状態の読み直し

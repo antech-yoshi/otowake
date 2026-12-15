@@ -1,3 +1,4 @@
+import AppCommon
 import OtowakeCore
 import ServiceManagement
 import SwiftUI
@@ -134,6 +135,15 @@ struct MixerView: View {
                 Button("すべて全体と同じに戻す", action: mixer.resetAll)
                     .controlSize(.small)
             }
+            Menu {
+                AppCommonMenuContent()
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("アップデートと、設定の同期")
             Button("終了", action: quit)
                 .controlSize(.small)
         }
