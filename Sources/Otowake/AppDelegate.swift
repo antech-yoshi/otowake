@@ -24,7 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let image = NSImage(systemSymbolName: "slider.vertical.3", accessibilityDescription: "おとわけ")
         image?.isTemplate = true
         statusItem.button?.image = image
-        statusItem.button?.toolTip = "おとわけ：アプリごとの音量"
+        // アイコンにはヒント（toolTip）を付けない。macOS 27.2 では、メニューバーのアイコンのヒントが画面に残り、付け直すとポインターの位置へ移って、画面の途中に出たままになることがあるため
         statusItem.button?.target = self
         statusItem.button?.action = #selector(togglePopover)
 
